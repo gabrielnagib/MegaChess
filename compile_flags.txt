@@ -1,0 +1,5 @@
+-Iinc
+-Ires
+-I../SGDK/inc
+-DSGDK_GCC
+-Wno-unknown-attributes

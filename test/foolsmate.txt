@@ -1,0 +1,55 @@
+wait 10
+press START
+wait 5
+shot t0_started.bin
+# white selects e2 (cursor starts there)
+press A
+wait 3
+shot t1_e2_selected.bin
+# try an illegal destination: e5
+press UP 3
+press A
+wait 3
+shot t2_illegal.bin
+# go back to e4 and play it, e2-e4 is not mate path; cancel instead and play f3
+press B
+wait 3
+shot t3_cancel.bin
+# f2-f3: cursor is at e5 (4,4) -> f2 (5,1)
+press RIGHT
+press DOWN 3
+press A
+press UP
+press A
+wait 3
+shot t4_f3_played.bin
+# black e7-e5: cursor f3 (5,2) -> e7 (4,6)
+press LEFT
+press UP 4
+press A
+press DOWN 2
+press A
+wait 3
+# white g2-g4: cursor e5 (4,4) -> g2 (6,1)
+press RIGHT 2
+press DOWN 3
+press A
+press UP 2
+press A
+wait 3
+shot t5_g4.bin
+# black d8-h4#: cursor g4 (6,3) -> d8 (3,7)
+press LEFT 3
+press UP 4
+press A
+wait 2
+shot t6_queen_selected.bin
+press RIGHT 4
+press DOWN 4
+press A
+wait 3
+shot t7_mate.bin
+# restart from game over
+press START
+wait 3
+shot t8_restart.bin
