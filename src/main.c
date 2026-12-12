@@ -13,6 +13,7 @@
 #include <genesis.h>
 #include "chess.h"
 #include "gfx_data.h"
+#include "sfx.h"
 
 /* ---------------------------------------------------------------- layout */
 #define BOARD_TX     3      /* tile position of the board's top-left corner */
@@ -279,6 +280,7 @@ static void newGame(void)
     updateSprites();
     drawPanelStatic();
     showBaseMsg();
+    sfx_play(SFX_START);
 }
 
 static void selectSquare(int sq)
@@ -315,6 +317,7 @@ static void executeMove(const Move *m)
 {
     u16 secs = turnSeconds();
     u8 mover = pos.side;
+    u8 flags = m->flags;
 
     deselect();
     {   /* clear last-move tint on the old squares */
@@ -338,6 +341,14 @@ static void executeMove(const Move *m)
     drawLastTimes();
     drawHelp();
     showBaseMsg();
+
+    /* one sound per move, the most important event wins */
+    if (status == ST_CHECKMATE)      sfx_play(SFX_MATE);
+    else if (state == GS_OVER)       sfx_play(SFX_DRAW);
+    else if (status == ST_CHECK)     sfx_play(SFX_CHECK);
+    else if (flags & MF_PROMO)       sfx_play(SFX_PROMOTE);
+    else if (flags & MF_CAPTURE)     sfx_play(SFX_CAPTURE);
+    else                             sfx_play(SFX_MOVE);
 }
 
 static void tryActivate(void)
@@ -359,19 +370,25 @@ static void tryActivate(void)
                 promoIdx = 0;
                 promoTo = sq;
                 setMsg("PROMOTE:", promoNames[0], PAL_BLACK, 0);
+                sfx_play(SFX_SELECT);
             }
             else executeMove(&selMoves[first]);
             return;
         }
-        if (sq == selSq) { deselect(); return; }
+        if (sq == selSq) { deselect(); sfx_play(SFX_CANCEL); return; }
     }
     if (pc && PIECE_COLOR(pc) == pos.side)
     {
         selectSquare(sq);
+        sfx_play(selCount ? SFX_SELECT : SFX_ILLEGAL);
         if (selCount == 0) setMsg("NO MOVES", NULL, PAL_BLACK, 90);
         else if (msgTimer) showBaseMsg();
     }
-    else if (selSq >= 0) setMsg("ILLEGAL", NULL, PAL_BLACK, 90);
+    else if (selSq >= 0)
+    {
+        setMsg("ILLEGAL", NULL, PAL_BLACK, 90);
+        sfx_play(SFX_ILLEGAL);
+    }
 }
 
 static void handlePromo(u16 pressed)
@@ -380,11 +397,15 @@ static void handlePromo(u16 pressed)
     if (pressed & (BUTTON_LEFT | BUTTON_UP))    promoIdx = (promoIdx + 3) & 3;
     if (pressed & (BUTTON_RIGHT | BUTTON_DOWN)) promoIdx = (promoIdx + 1) & 3;
     if (pressed & (BUTTON_LEFT | BUTTON_UP | BUTTON_RIGHT | BUTTON_DOWN))
+    {
         setMsg("PROMOTE:", promoNames[promoIdx], PAL_BLACK, 0);
+        sfx_play(SFX_CURSOR);
+    }
     if (pressed & BUTTON_B)
     {
         state = GS_PLAY;
         showBaseMsg();
+        sfx_play(SFX_CANCEL);
     }
     else if (pressed & (BUTTON_A | BUTTON_C))
     {
@@ -416,6 +437,7 @@ static void handleInput(u16 joy, u16 pressed)
             turnStart += vtimer - pauseStart;    /* the timer was paused while asking */
             state = GS_PLAY;
             showBaseMsg();
+            sfx_play(SFX_CANCEL);
         }
         break;
 
@@ -431,6 +453,7 @@ static void handleInput(u16 joy, u16 pressed)
             state = GS_CONFIRM;
             pauseStart = vtimer;
             setMsg("RESTART?", "A:YES B:NO", PAL_BLACK, 0);
+            sfx_play(SFX_SELECT);
             return;
         }
         /* cursor movement with auto-repeat */
@@ -443,14 +466,16 @@ static void handleInput(u16 joy, u16 pressed)
         else holdFrames = 0;
         if (step)
         {
+            s16 oldF = curF, oldR = curR;
             if ((joy & BUTTON_LEFT)  && curF > 0) curF--;
             if ((joy & BUTTON_RIGHT) && curF < 7) curF++;
             if ((joy & BUTTON_UP)    && curR < 7) curR++;
             if ((joy & BUTTON_DOWN)  && curR > 0) curR--;
             moveCursorSprite();
+            if (curF != oldF || curR != oldR) sfx_play(SFX_CURSOR);   /* silent at the board edge */
         }
         if (pressed & (BUTTON_A | BUTTON_C)) tryActivate();
-        if ((pressed & BUTTON_B) && selSq >= 0) deselect();
+        if ((pressed & BUTTON_B) && selSq >= 0) { deselect(); sfx_play(SFX_CANCEL); }
         break;
     }
     }
@@ -516,6 +541,7 @@ int main(bool hardReset)
 
         handleInput(joy, pressed);
         updateTimer();
+        sfx_update();
 
         if (spritesDirty)
         {

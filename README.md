@@ -27,6 +27,7 @@ make          # -> out/rom.bin
 make run      # build + launch in BlastEm
 make test     # rules engine perft tests (host)
 make sim      # run the game logic against a mock VDP (see test/)
+make sfx      # render the sound effects to WAV (see SOUND.md)
 make gfx      # regenerate piece graphics (tools/gen_gfx.py)
 ```
 
@@ -42,5 +43,6 @@ break boot with GCC 16).
 |-----------------------|-----------------------------------------------------------------------------------|
 | `src/chess.c`, `inc/chess.h` | Rules engine. No SGDK dependency; verified with perft (`make test`).        |
 | `src/main.c`          | UI, input, turn timer, game flow, rendering (plane A squares, sprites for pieces). |
+| `src/sfx.c`           | PSG sound effects and their tiny player. Guide: [SOUND.md](SOUND.md).              |
 | `tools/gen_gfx.py`    | Draws the six piece silhouettes + board tiles and emits `src/gfx_data.c`.          |
 | `test/`               | `perft.c` rules tests; `shim/` + `render.py` = headless mock-VDP harness that plays scripted games and renders PNGs. |

@@ -57,5 +57,11 @@ typedef struct { s16 y; u8 size; u8 link; u16 attribut; s16 x; } VDPSprite;
 VDPSprite *VDP_linkSprites(u16 index, u16 num);
 void VDP_updateSprites(u16 num, TransferMethod tm);
 u16 JOY_readJoypad(u16 joy);
+#define PSG_ENVELOPE_MIN 15
+#define PSG_ENVELOPE_MAX 0
+#define PSG_NOISE_TYPE_WHITE 1
+void PSG_setEnvelope(u8 channel, u8 value);
+void PSG_setFrequency(u8 channel, u16 value);
+void PSG_setNoise(u8 type, u8 frequency);
 bool SYS_doVBlankProcess(void);
 #endif

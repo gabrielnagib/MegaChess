@@ -36,6 +36,11 @@ VDPSprite *VDP_linkSprites(u16 index, u16 num)
 void VDP_updateSprites(u16 num, TransferMethod tm) { sprCount = num; }
 u16 JOY_readJoypad(u16 joy) { return joy == JOY_1 ? joyState : 0; }
 
+/* sound is not emulated here; see tools/sfx_preview.c */
+void PSG_setEnvelope(u8 ch, u8 v) {}
+void PSG_setFrequency(u8 ch, u16 hz) {}
+void PSG_setNoise(u8 type, u8 f) {}
+
 static void dump(const char *path)
 {
     FILE *f = fopen(path, "wb");

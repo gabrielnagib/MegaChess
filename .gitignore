@@ -2,3 +2,4 @@ out/
 .tools/
 *.jpeg
 *.jpg
+.DS_Store
