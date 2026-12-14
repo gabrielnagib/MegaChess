@@ -3,6 +3,26 @@
 All the sounds live in the tables at the top half of [`src/sfx.c`](src/sfx.c). They use the PSG only:
 one square-wave channel and the noise channel.
 
+## The visual editor
+
+```sh
+make sfx-edit                 # opens http://localhost:8765 in your browser; Ctrl+C in the terminal to stop
+```
+
+Every effect shows as a timeline (pitch, volume and the resulting waveform) plus a table of steps. Drag a
+line up or down to change its pitch (it snaps to notes; hold Alt for any Hz), drag a block's right edge to
+change its length, drag the volume bars, or type into the table. Space plays, and it sounds the same as
+`make sfx`, because the page imitates the same chip and player. There are recipes and a random generator to
+start from, a PAL/NTSC switch, a "TV speaker" filter, undo, and WAV export.
+
+**Save to sfx.c** writes the tables back into `src/sfx.c` and the enum into `inc/sfx.h`, so new sounds get
+their `SFX_` name, table and list entries in the right order for you. Renaming a sound also renames its
+`SFX_` constant wherever the game uses it. The editor won't delete a sound the game still plays: remove the
+`sfx_play` call first. The previous files are copied to `out/sfx_backup/` on every save. A new sound
+plays in the game once you add `sfx_play(SFX_YOURS)` to `src/main.c`; the editor shows that line for you.
+
+Everything below still applies if you'd rather edit `src/sfx.c` by hand.
+
 ## The loop: edit, render, listen
 
 ```sh
@@ -82,6 +102,8 @@ Tricks:
 * **Arpeggio "chords":** alternate notes every 2 frames, e.g. `TONE(C5,..,2), TONE(E5,..,2), TONE(G5,..,2)`.
 
 ## Adding a new effect
+
+`make sfx-edit` does steps 1 to 3 for you (**＋ New**, then **Save**). By hand:
 
 1. Add a name to the `enum` in `inc/sfx.h`, before `SFX_COUNT`.
 2. Write its `static const Step` table in `src/sfx.c`.

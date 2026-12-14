@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MegaChess · SFX editor</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --bg: #121316; --panel: #1a1c21; --panel2: #22252c; --line: #2e323b; --line2: #3a3f4a;
+  --text: #e6e7ea; --dim: #8c919c; --faint: #5d626d;
+  --tone: #4fd1c5; --sweep: #f6ad55; --noise: #f687b3; --rest: #6b7280;
+  --accent: #7aa2ff; --danger: #ff6b6b; --ok: #68d391;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
+button, input, select { font: inherit; color: inherit; }
+button { background: var(--panel2); border: 1px solid var(--line2); border-radius: 6px; padding: 5px 10px;
+  cursor: pointer; white-space: nowrap; }
+button:hover:not(:disabled) { border-color: var(--dim); }
+button:disabled { opacity: .4; cursor: default; }
+button.primary { background: var(--accent); color: #0b1020; border-color: var(--accent); font-weight: 600; }
+button.icon { padding: 3px 7px; min-width: 26px; }
+button.danger:hover:not(:disabled) { border-color: var(--danger); color: var(--danger); }
+input[type=text], input[type=number], select { background: var(--bg); border: 1px solid var(--line2);
+  border-radius: 5px; padding: 4px 6px; outline: none; }
+input:focus, select:focus { border-color: var(--accent); }
+input.bad { border-color: var(--danger) !important; }
+input[type=number] { width: 64px; font-family: var(--mono); }
+input[type=range] { accent-color: var(--accent); }
+label.chk { display: inline-flex; align-items: center; gap: 5px; color: var(--dim); cursor: pointer; }
+kbd { font: 11px var(--mono); background: var(--panel2); border: 1px solid var(--line2); border-radius: 4px;
+  padding: 0 4px; color: var(--dim); }
+
+#app { display: grid; grid-template-columns: 250px 1fr; grid-template-rows: auto 1fr; height: 100%; }
+header { grid-column: 1 / 3; display: flex; align-items: center; gap: 10px; padding: 8px 14px;
+  border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+header h1 { font-size: 14px; margin: 0 10px 0 0; letter-spacing: .02em; }
+header h1 span { color: var(--dim); font-weight: 400; }
+header .sep { width: 1px; height: 22px; background: var(--line2); }
+header .grow { flex: 1; }
+#status { color: var(--dim); font-size: 12px; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#status.err { color: var(--danger); white-space: normal; }
+#status.ok { color: var(--ok); }
+.dirty-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--sweep);
+  margin-left: 6px; vertical-align: middle; }
+
+aside { border-right: 1px solid var(--line); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+aside .head { display: flex; gap: 6px; padding: 10px; border-bottom: 1px solid var(--line); }
+aside .head button { flex: 1; }
+#list { overflow-y: auto; flex: 1; padding: 6px; }
+.snd { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 8px; padding: 6px 8px;
+  border-radius: 7px; cursor: pointer; border: 1px solid transparent; }
+.snd:hover { background: var(--panel2); }
+.snd.sel { background: var(--panel2); border-color: var(--line2); }
+.snd .nm { font-family: var(--mono); font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+.snd .meta { font-size: 11px; color: var(--faint); }
+.snd .play { width: 26px; height: 26px; border-radius: 50%; padding: 0; font-size: 10px; display: grid; place-items: center; }
+.snd .badge { font-size: 10px; padding: 1px 6px; border-radius: 9px; color: var(--faint); border: 1px solid var(--line2); }
+.snd .badge.new { color: var(--sweep); border-color: #6b4a1e; }
+.snd .badge.mod { color: var(--accent); border-color: #34477a; }
+aside .foot { border-top: 1px solid var(--line); padding: 10px; display: grid; gap: 8px; }
+aside .foot .row { display: flex; gap: 6px; }
+aside .foot select { flex: 1; min-width: 0; }
+aside .foot .lbl { color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+
+main { overflow-y: auto; padding: 14px 18px 40px; min-width: 0; }
+.title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.title input { font: 600 18px var(--mono); width: 230px; background: transparent; border-color: transparent; padding: 3px 6px; }
+.title input:hover { border-color: var(--line2); }
+.title .enum { font-family: var(--mono); color: var(--dim); }
+.title .uses { color: var(--dim); font-size: 12px; }
+.title .grow { flex: 1; }
+.big-play { width: 38px; height: 38px; border-radius: 50%; font-size: 14px; padding: 0; background: var(--accent);
+  color: #0b1020; border: none; }
+
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; margin-bottom: 14px; }
+.card > .ch { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line);
+  color: var(--dim); font-size: 12px; flex-wrap: wrap; }
+.card > .ch b { color: var(--text); font-weight: 600; }
+.card > .ch .grow { flex: 1; }
+
+#tl { display: flex; position: relative; }
+#gutter { flex: none; }
+#scroll { overflow-x: auto; flex: 1; position: relative; }
+#cv { display: block; touch-action: none; }
+.legend { display: flex; gap: 12px; align-items: center; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+
+#steps { width: 100%; border-collapse: collapse; }
+#steps th { text-align: left; font-weight: 500; color: var(--faint); font-size: 11px; text-transform: uppercase;
+  letter-spacing: .05em; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+#steps td { padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+#steps tr.sel td { background: #1f2430; }
+#steps tr:hover td { background: #1d2028; }
+#steps tr.sel:hover td { background: #222838; }
+#steps .idx { color: var(--faint); font-family: var(--mono); width: 26px; }
+#steps .chip { display: inline-block; width: 4px; height: 22px; border-radius: 2px; vertical-align: middle; margin-right: 8px; }
+#steps select.type { width: 84px; }
+#steps .pitch input { width: 70px; font-family: var(--mono); }
+#steps .hint { font-size: 11px; color: var(--faint); font-family: var(--mono); margin-left: 6px; }
+#steps .hint.warn { color: var(--sweep); }
+#steps .vol { display: flex; align-items: center; gap: 6px; }
+#steps .vol input[type=range] { width: 110px; }
+#steps .vol span { font-family: var(--mono); width: 18px; text-align: right; }
+#steps .ms { font-size: 11px; color: var(--faint); font-family: var(--mono); margin-left: 4px; }
+#steps .acts { white-space: nowrap; text-align: right; }
+#steps .acts button { padding: 2px 6px; font-size: 12px; background: transparent; border-color: transparent; color: var(--dim); }
+#steps .acts button:hover { border-color: var(--line2); color: var(--text); }
+.na { color: var(--faint); }
+.addbar { display: flex; gap: 6px; padding: 10px 12px; flex-wrap: wrap; align-items: center; }
+.addbar .t { border-left: 3px solid; }
+
+pre#code { margin: 0; padding: 12px; font: 12px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; color: #c9d1e0; }
+.help { color: var(--dim); font-size: 12px; padding: 10px 12px; line-height: 1.6; }
+.help kbd { margin: 0 1px; }
+
+dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line2); border-radius: 10px; padding: 18px; width: 380px; }
+dialog::backdrop { background: rgba(0,0,0,.55); }
+dialog h3 { margin: 0 0 10px; font-size: 15px; }
+dialog p { color: var(--dim); margin: 6px 0 12px; }
+dialog input[type=text] { width: 100%; font-family: var(--mono); font-size: 14px; padding: 7px 8px; }
+dialog .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+dialog .err { color: var(--danger); font-size: 12px; min-height: 16px; margin-top: 6px; }
+#loading { padding: 40px; color: var(--dim); }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>MegaChess <span>· SFX editor</span></h1>
+    <button id="undo" title="Undo (Ctrl+Z)">↶ Undo</button>
+    <button id="redo" title="Redo (Ctrl+Shift+Z)">↷ Redo</button>
+    <div class="sep"></div>
+    <label class="chk" title="Mega Drive region: NTSC runs effects at 60 frames per second, PAL at 50">
+      <select id="region"><option value="60">NTSC 60 Hz</option><option value="50">PAL 50 Hz</option></select></label>
+    <label class="chk" title="Low-pass filter: closer to how a console sounds through a TV speaker"><input type="checkbox" id="tv"> TV speaker</label>
+    <label class="chk" title="Repeat the sound while playing"><input type="checkbox" id="loop"> Loop</label>
+    <label class="chk">Vol <input type="range" id="vol" min="0" max="1" step="0.01" value="0.6" style="width:80px"></label>
+    <div class="grow"></div>
+    <span id="status"></span>
+    <button id="wav" title="Download the current sound as a WAV file">Export WAV</button>
+    <button id="revert" title="Throw away unsaved edits and reload src/sfx.c">Revert</button>
+    <button id="save" class="primary" title="Write to src/sfx.c and inc/sfx.h (Ctrl+S)">Save to sfx.c</button>
+  </header>
+
+  <aside>
+    <div class="head">
+      <button id="new" title="Add a new sound">＋ New</button>
+      <button id="dup" title="Copy the selected sound">Duplicate</button>
+      <button id="del" class="danger" title="Delete the selected sound">Delete</button>
+    </div>
+    <div id="list"></div>
+    <div class="foot">
+      <div class="lbl">Start from</div>
+      <div class="row">
+        <select id="recipe">
+          <option value="">Recipe…</option>
+          <option value="coin">Coin pickup</option><option value="laser">Laser</option>
+          <option value="explosion">Explosion</option><option value="siren">Siren</option>
+          <option value="blip">Menu blip</option><option value="fanfare">Fanfare</option>
+        </select>
+        <button id="applyRecipe" title="Replace the current sound's steps with this recipe">Use</button>
+      </div>
+      <div class="row">
+        <select id="genKind">
+          <option value="pickup">Pickup</option><option value="laser">Laser</option><option value="explosion">Explosion</option>
+          <option value="powerup">Power-up</option><option value="hit">Hit</option><option value="jump">Jump</option>
+          <option value="blip">Blip</option><option value="error">Error buzz</option>
+        </select>
+        <button id="gen" title="Replace the current sound's steps with a random one of this kind">🎲 Random</button>
+      </div>
+    </div>
+  </aside>
+
+  <main id="main"><div id="loading">Loading src/sfx.c…</div></main>
+</div>
+
+<dialog id="nameDlg">
+  <h3 id="nameTitle">New sound</h3>
+  <p>Lowercase letters, digits and <code>_</code>. The game refers to it as <code id="nameEnum">SFX_…</code>.</p>
+  <input type="text" id="nameIn" autocomplete="off" spellcheck="false">
+  <div class="err" id="nameErr"></div>
+  <div class="btns"><button id="nameCancel">Cancel</button><button id="nameOk" class="primary">OK</button></div>
+</dialog>
+
+<script>
+"use strict";
+/* ============================================================ PSG model (mirrors src/sfx.c + tools/sfx_preview.c) */
+const RATE = 44100;
+const CLOCK = { 60: 3579545, 50: 3546893 };   // NTSC / PAL PSG clocks
+const NOISE_RATES = ["HISS", "MID", "RUMBLE"];
+const COLORS = { tone: "#4fd1c5", sweep: "#f6ad55", noise: "#f687b3", rest: "#6b7280" };
+const TYPE_LABEL = { tone: "Tone", sweep: "Sweep", noise: "Noise", rest: "Rest" };
+const NOTE_NAMES = ["C", "Cs", "D", "Ds", "E", "F", "Fs", "G", "Gs", "A", "As", "B"];
+
+const level = a => a >= 15 ? 0 : 0.35 * Math.pow(10, -2 * a / 20);   // 2 dB per volume step
+
+function noteHz(tok) {
+  const m = /^([A-G])(s?)(\d)$/.exec(tok);
+  if (!m) return null;
+  const midi = 12 * (+m[3] + 1) + { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] ? 1 : 0);
+  return Math.round(440 * Math.pow(2, (midi - 69) / 12));
+}
+function hzOf(v) { return typeof v === "string" ? (S.notes[v] ?? noteHz(v)) : v; }
+function nearestNote(hz) {
+  const midi = Math.round(69 + 12 * Math.log2(hz / 440));
+  const exact = 440 * Math.pow(2, (midi - 69) / 12);
+  return { tok: NOTE_NAMES[midi % 12] + (Math.floor(midi / 12) - 1), cents: Math.round(1200 * Math.log2(hz / exact)), midi };
+}
+const pretty = tok => tok.replace(/^([A-G])s/, "$1♯");
+// what the chip actually plays: the clock divided by a whole number
+function chipHz(hz, fps) { const p = Math.floor(CLOCK[fps] / (hz * 32)); return p > 0 ? CLOCK[fps] / (32 * p) : 0; }
+
+// frame-by-frame register state, exactly as sfx_update() leaves it
+function frameStates(steps) {
+  const out = [];
+  for (const st of steps) for (let age = 0; age < st.frames; age++) {
+    const att = 15 - (st.type === "rest" ? 0 : st.vol);
+    if (st.type === "noise") out.push({ kind: "noise", att, rate: NOISE_RATES.indexOf(st.rate), reset: age === 0 });
+    else if (st.type === "rest") out.push({ kind: "rest", att: 15 });
+    else {
+      let hz = hzOf(st.hz) + (st.type === "sweep" ? st.slide * age : 0);
+      if (hz < 110) hz = 110;
+      out.push({ kind: "tone", att, hz: hz & 0xffff });
+    }
+  }
+  return out;
+}
+
+function synth(steps, fps, tail = 0) {
+  const clock = CLOCK[fps], spf = Math.round(RATE / fps);
+  const fs = frameStates(steps);
+  const buf = new Float32Array(fs.length * spf + Math.round(tail * RATE));
+  let period = 0, tAtt = 15, nAtt = 15, nRate = 0, lfsr = 0x8000, tPh = 0, nPh = 0, n = 0;
+  for (const f of fs) {
+    if (f.kind === "noise") { tAtt = 15; if (f.reset) { nRate = f.rate; lfsr = 0x8000; } nAtt = f.att; }
+    else { nAtt = 15; if (f.kind === "tone") period = f.hz ? Math.floor(clock / (f.hz * 32)) : 0; tAtt = f.att; }
+    const tl = level(tAtt), nl = level(nAtt), tInc = period > 0 ? clock / (32 * period) / RATE : 0;
+    const nInc = clock / (512 << nRate) / RATE;
+    for (let i = 0; i < spf; i++) {
+      let v = 0;
+      if (period > 0) { tPh = (tPh + tInc) % 1; v += tPh < 0.5 ? tl : -tl; }
+      nPh += nInc;
+      while (nPh >= 1) { lfsr = (lfsr >> 1) | (((lfsr ^ (lfsr >> 3)) & 1) << 15); nPh -= 1; }
+      v += (lfsr & 1) ? nl : -nl;
+      buf[n++] = v * 0.915;
+    }
+  }
+  return buf;
+}
+
+/* ============================================================ state */
+const S = {
+  sounds: [], notes: {}, refs: {}, uses: {}, stamp: null,
+  cur: 0, step: 0, fps: 60, saved: "", undo: [], redo: [],
+};
+const $ = id => document.getElementById(id);
+const clone = o => JSON.parse(JSON.stringify(o));
+const snd = () => S.sounds[S.cur];
+const totalFrames = s => s.steps.reduce((a, st) => a + st.frames, 0);
+const serial = () => JSON.stringify(S.sounds.map(s => ({ name: s.name, steps: s.steps })));
+const dirty = () => serial() !== S.saved;
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const enumName = n => "SFX_" + n.toUpperCase();
+
+function checkpoint() {
+  S.undo.push(JSON.stringify({ sounds: S.sounds, cur: S.cur, step: S.step }));
+  if (S.undo.length > 300) S.undo.shift();
+  S.redo = [];
+}
+function restore(from, to) {
+  if (!from.length) return;
+  to.push(JSON.stringify({ sounds: S.sounds, cur: S.cur, step: S.step }));
+  const o = JSON.parse(from.pop());
+  S.sounds = o.sounds; S.cur = clamp(o.cur, 0, S.sounds.length - 1); S.step = o.step;
+  refreshAll();
+}
+
+/* ============================================================ server */
+async function load() {
+  const r = await fetch("/api/sounds");
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error);
+  accept(d);
+  S.undo = []; S.redo = [];
+}
+function accept(d) {
+  const curName = S.sounds[S.cur]?.name;
+  S.sounds = d.sounds.map(s => ({ name: s.name, orig: s.name, steps: s.steps }));
+  S.notes = d.notes; S.refs = d.refs; S.uses = d.uses || {}; S.stamp = d.stamp;
+  S.saved = serial();
+  const i = S.sounds.findIndex(s => s.name === curName);
+  S.cur = i >= 0 ? i : clamp(S.cur, 0, S.sounds.length - 1);
+}
+async function save() {
+  const renames = {};
+  for (const s of S.sounds) if (s.orig && s.orig !== s.name) renames[s.orig] = s.name;
+  status("Saving…");
+  try {
+    const r = await fetch("/api/save", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ stamp: S.stamp, renames, sounds: S.sounds.map(s => ({ name: s.name, steps: s.steps })) }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error);
+    accept(d);
+    refreshAll();
+    status(d.changed.length ? `Saved ${d.changed.join(", ")}. Run make to rebuild the ROM.` : "Nothing to save.", "ok");
+  } catch (e) { status(e.message, "err"); }
+}
+let statusTimer;
+function status(msg, cls = "") {
+  const el = $("status");
+  el.textContent = msg; el.className = cls; el.title = msg;
+  clearTimeout(statusTimer);
+  if (cls === "ok") statusTimer = setTimeout(() => { el.textContent = ""; }, 6000);
+}
+
+/* ============================================================ audio */
+let ctx, srcNode, playStart = 0, playFps = 60, playFrames = 0, playLoopLen = 0, playIdx = -1, raf = 0;
+function audio() {
+  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (ctx.state === "suspended") ctx.resume();
+  return ctx;
+}
+function stop() {
+  if (srcNode) { try { srcNode.stop(); } catch (_) {} srcNode = null; }
+  playIdx = -1; cancelAnimationFrame(raf); drawTimeline(); renderList();
+}
+function play(i = S.cur) {
+  const s = S.sounds[i];
+  if (srcNode && playIdx === i) return stop();
+  stop();
+  if (!s || !s.steps.length) return;
+  const loop = $("loop").checked;
+  const data = synth(s.steps, S.fps, loop ? 0.35 : 0.02);
+  const ac = audio();
+  const b = ac.createBuffer(1, data.length, RATE);
+  b.copyToChannel(data, 0);
+  srcNode = ac.createBufferSource();
+  srcNode.buffer = b; srcNode.loop = loop;
+  let node = srcNode;
+  if ($("tv").checked) {
+    const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 4200; lp.Q.value = 0.5;
+    const hp = ac.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 120;
+    node.connect(hp); hp.connect(lp); node = lp;
+  }
+  const g = ac.createGain(); g.gain.value = +$("vol").value;
+  node.connect(g); g.connect(ac.destination);
+  const me = srcNode;
+  srcNode.onended = () => { if (srcNode === me) { srcNode = null; playIdx = -1; drawTimeline(); renderList(); } };
+  srcNode.start();
+  playStart = ac.currentTime; playFps = S.fps; playFrames = totalFrames(s); playLoopLen = data.length / RATE; playIdx = i;
+  renderList();
+  const tick = () => { drawTimeline(); if (srcNode) raf = requestAnimationFrame(tick); };
+  tick();
+}
+function playheadFrame() {
+  if (!srcNode || playIdx !== S.cur) return -1;
+  let t = ctx.currentTime - playStart;
+  if ($("loop").checked) t %= playLoopLen;
+  const f = t * playFps;
+  return f <= playFrames ? f : -1;
+}
+function exportWav() {
+  const s = snd(), data = synth(s.steps, S.fps, 0);
+  const dv = new DataView(new ArrayBuffer(44 + data.length * 2));
+  const w = (o, str) => [...str].forEach((c, i) => dv.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); dv.setUint32(4, 36 + data.length * 2, true); w(8, "WAVEfmt ");
+  dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+  dv.setUint32(24, RATE, true); dv.setUint32(28, RATE * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+  w(36, "data"); dv.setUint32(40, data.length * 2, true);
+  data.forEach((v, i) => dv.setInt16(44 + i * 2, clamp(Math.round(v * 32767), -32768, 32767), true));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([dv], { type: "audio/wav" }));
+  a.download = `${s.name}.wav`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+/* ============================================================ sidebar */
+function renderList() {
+  const el = $("list");
+  el.innerHTML = "";
+  const savedNames = new Set(JSON.parse(S.saved).map(s => s.name));
+  const savedByName = Object.fromEntries(JSON.parse(S.saved).map(s => [s.name, JSON.stringify(s.steps)]));
+  S.sounds.forEach((s, i) => {
+    const row = document.createElement("div");
+    row.className = "snd" + (i === S.cur ? " sel" : "");
+    const isNew = !s.orig;
+    const mod = !isNew && (s.orig !== s.name || savedByName[s.orig] !== JSON.stringify(s.steps));
+    const used = s.orig && S.refs[s.orig]?.length;
+    const ms = Math.round(totalFrames(s) * 1000 / S.fps);
+    row.innerHTML = `<button class="play" title="Play">${playIdx === i ? "■" : "▶"}</button>
+      <div><div class="nm"></div><div class="meta">${ms} ms · ${s.steps.length} step${s.steps.length === 1 ? "" : "s"}</div></div>
+      <span class="badge ${isNew ? "new" : mod ? "mod" : ""}">${isNew ? "new" : mod ? "edited" : used ? "in game" : "unused"}</span>`;
+    row.querySelector(".nm").textContent = s.name;
+    row.querySelector(".play").onclick = e => { e.stopPropagation(); play(i); };
+    row.onclick = () => { if (S.cur !== i) { S.cur = i; S.step = 0; refreshAll(); } };
+    row.ondblclick = () => renameDialog();
+    el.appendChild(row);
+  });
+  $("del").disabled = S.sounds.length <= 1;
+  $("undo").disabled = !S.undo.length; $("redo").disabled = !S.redo.length;
+  const d = dirty();
+  $("save").innerHTML = "Save to sfx.c" + (d ? '<span class="dirty-dot" style="background:#0b1020"></span>' : "");
+  $("revert").disabled = !d;
+  document.title = (d ? "● " : "") + "MegaChess · SFX editor";
+}
+
+/* ============================================================ main panel */
+function renderMain() {
+  const m = $("main");
+  const s = snd();
+  m.innerHTML = `
+    <div class="title">
+      <button class="big-play" id="bigPlay" title="Play (Space)">▶</button>
+      <input type="text" id="nameField" spellcheck="false" title="Rename">
+      <span class="enum" id="enumLbl"></span>
+      <span class="uses" id="usesLbl"></span>
+      <div class="grow"></div>
+      <span class="uses" id="lenLbl"></span>
+    </div>
+    <div class="card">
+      <div class="ch"><b>Timeline</b>
+        <span class="legend"><span><i style="background:${COLORS.tone}"></i>Tone</span><span><i style="background:${COLORS.sweep}"></i>Sweep</span>
+        <span><i style="background:${COLORS.noise}"></i>Noise</span><span><i style="background:${COLORS.rest}"></i>Rest</span></span>
+        <div class="grow"></div>
+        <span>drag a line up/down for pitch · drag a block's right edge for length · drag bars for volume</span>
+      </div>
+      <div id="tl"><canvas id="gutter"></canvas><div id="scroll"><canvas id="cv"></canvas></div></div>
+    </div>
+    <div class="card">
+      <div class="ch"><b>Steps</b><div class="grow"></div><span>1 frame = ${(1000 / S.fps).toFixed(1)} ms</span></div>
+      <table id="steps"><thead><tr><th></th><th>Type</th><th>Pitch</th><th>Slide Hz/frame</th><th>Volume</th><th>Frames</th><th></th></tr></thead><tbody></tbody></table>
+      <div class="addbar">
+        <span style="color:var(--dim)">Add:</span>
+        <button class="t" data-add="tone" style="border-left-color:${COLORS.tone}">Tone</button>
+        <button class="t" data-add="sweep" style="border-left-color:${COLORS.sweep}">Sweep</button>
+        <button class="t" data-add="noise" style="border-left-color:${COLORS.noise}">Noise</button>
+        <button class="t" data-add="rest" style="border-left-color:${COLORS.rest}">Rest</button>
+        <span style="color:var(--faint); margin-left:8px">inserted after the selected step</span>
+      </div>
+    </div>
+    <div class="card">
+      <div class="ch"><b>C code</b><div class="grow"></div><button id="copy">Copy</button></div>
+      <pre id="code"></pre>
+    </div>
+    <div class="card"><div class="help">
+      <kbd>Space</kbd> play/stop · <kbd>←</kbd><kbd>→</kbd> select step · <kbd>↑</kbd><kbd>↓</kbd> pitch by a semitone (<kbd>Shift</kbd> octave) ·
+      <kbd>Del</kbd> remove step · <kbd>D</kbd> duplicate step · <kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>Ctrl</kbd>+<kbd>S</kbd> save<br>
+      Pitch dragging snaps to notes; hold <kbd>Alt</kbd> for any Hz. <kbd>Shift</kbd>-drag a sweep to set where it ends.
+      Double-click empty space after the last step to add a tone there. Ctrl+scroll on the timeline zooms.<br>
+      Pitch accepts a number of Hz or a note like <code>A5</code> or <code>C#5</code>. Volume 0–15 (each step ≈ 2 dB), frames 1–255,
+      lowest pitch 110 Hz. The preview imitates the chip; make the final call on a real console.
+    </div></div>`;
+  $("bigPlay").onclick = () => play();
+  const nf = $("nameField");
+  nf.value = s.name;
+  nf.oninput = () => {
+    const err = nameError(nf.value, S.cur);
+    nf.classList.toggle("bad", !!err); nf.title = err || "Rename";
+    $("enumLbl").textContent = enumName(nf.value);
+    if (!err) { if (!nf._cp) { checkpoint(); nf._cp = true; } s.name = nf.value; renderList(); renderCode(); }
+  };
+  nf.onblur = () => { nf._cp = false; nf.value = s.name; nf.classList.remove("bad"); $("enumLbl").textContent = enumName(s.name); };
+  nf.onkeydown = e => { if (e.key === "Enter") nf.blur(); };
+  m.querySelectorAll("[data-add]").forEach(b => b.onclick = () => addStep(b.dataset.add));
+  $("copy").onclick = () => { navigator.clipboard.writeText($("code").textContent); status("Copied.", "ok"); };
+  $("cv").addEventListener("pointerdown", onDown);
+  $("cv").addEventListener("pointermove", onHover);
+  $("cv").addEventListener("dblclick", onDbl);
+  $("scroll").addEventListener("wheel", e => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault();
+    zoom = clamp((zoom || pxPerFrame) * (e.deltaY < 0 ? 1.15 : 1 / 1.15), 3, 60);
+    drawTimeline();
+  }, { passive: false });
+  renderHeader(); renderSteps(); renderCode(); drawTimeline();
+}
+function renderHeader() {
+  const s = snd();
+  $("enumLbl").textContent = enumName(s.name);
+  const refs = s.orig ? S.refs[s.orig] || [] : [];
+  const use = S.uses[s.orig || s.name];
+  $("usesLbl").textContent = refs.length ? `${use ? use + " · " : ""}used at ${refs.join(", ")}`
+    : `not played by the game yet: add sfx_play(${enumName(s.name)}) in src/main.c`;
+  const f = totalFrames(s);
+  $("lenLbl").textContent = `${f} frames · ${Math.round(f * 1000 / S.fps)} ms`;
+}
+
+function nameError(n, self) {
+  if (!/^[a-z][a-z0-9_]{0,23}$/.test(n)) return "lowercase letters, digits and _, starting with a letter (max 24)";
+  if (n === "count") return "'count' is taken by SFX_COUNT";
+  if (S.sounds.some((s, i) => i !== self && s.name === n)) return "there's already a sound with that name";
+  return "";
+}
+
+/* ---------- step table */
+function stepHint(st) {
+  if (st.type !== "tone" && st.type !== "sweep") return { text: "", warn: false };
+  const hz = hzOf(st.hz);
+  if (!hz) return { text: "?", warn: true };
+  let text, warn = false;
+  if (typeof st.hz === "string") text = `${hz} Hz`;
+  else { const n = nearestNote(hz); text = `≈${pretty(n.tok)}${n.cents ? (n.cents > 0 ? "+" : "") + n.cents + "¢" : ""}`; }
+  if (hz < 110) { text += " (chip min 110)"; warn = true; }
+  else {
+    const chip = chipHz(hz, S.fps), off = Math.round(1200 * Math.log2(chip / hz));
+    if (Math.abs(off) >= 20) { text += ` · chip ${Math.round(chip)} Hz`; warn = true; }
+  }
+  if (st.type === "sweep") {
+    const end = hz + st.slide * (st.frames - 1);
+    text += ` → ${Math.max(110, end)}${end < 110 ? " (floor)" : ""}`;
+  }
+  return { text, warn };
+}
+function parsePitch(str) {
+  str = str.trim();
+  if (/^\d+$/.test(str)) { const v = +str; return v >= 1 && v <= 20000 ? v : null; }
+  const m = /^([A-Ga-g])(#|s|♯)?(\d)$/.exec(str);
+  if (m) return m[1].toUpperCase() + (m[2] ? "s" : "") + m[3];
+  if (S.notes[str] !== undefined) return str;
+  return null;
+}
+const showPitch = v => typeof v === "string" ? pretty(v).replace("♯", "#") : String(v);
+
+function renderSteps() {
+  const tb = document.querySelector("#steps tbody");
+  if (!tb) return;
+  tb.innerHTML = "";
+  const s = snd();
+  s.steps.forEach((st, i) => {
+    const tr = document.createElement("tr");
+    tr.className = i === S.step ? "sel" : "";
+    tr.dataset.i = i;
+    const pitchy = st.type === "tone" || st.type === "sweep";
+    tr.innerHTML = `
+      <td class="idx"><span class="chip" style="background:${COLORS[st.type]}"></span>${i + 1}</td>
+      <td><select class="type">${Object.keys(TYPE_LABEL).map(t => `<option value="${t}"${t === st.type ? " selected" : ""}>${TYPE_LABEL[t]}</option>`).join("")}</select></td>
+      <td class="pitch">${pitchy ? `<input type="text" class="hz" spellcheck="false"><span class="hint"></span>`
+        : st.type === "noise" ? `<select class="rate">${NOISE_RATES.map(r => `<option${r === st.rate ? " selected" : ""}>${r}</option>`).join("")}</select>
+           <span class="hint">${{ HISS: "bright", MID: "middle", RUMBLE: "low" }[st.rate]}</span>` : `<span class="na">silence</span>`}</td>
+      <td>${st.type === "sweep" ? `<input type="number" class="slide" min="-2000" max="2000" step="1">` : `<span class="na">—</span>`}</td>
+      <td>${st.type === "rest" ? `<span class="na">—</span>` : `<div class="vol"><input type="range" class="volr" min="0" max="15"><span></span></div>`}</td>
+      <td><input type="number" class="frames" min="1" max="255"><span class="ms"></span></td>
+      <td class="acts"><button data-a="up" title="Move up">↑</button><button data-a="down" title="Move down">↓</button>
+        <button data-a="dup" title="Duplicate (D)">⧉</button><button data-a="del" title="Delete (Del)">✕</button></td>`;
+    tr.addEventListener("pointerdown", () => { if (S.step !== i) { S.step = i; markSel(); drawTimeline(); } });
+    const edit = (fn, rebuild) => e => {
+      const el = e.target;
+      if (!el._cp) { checkpoint(); el._cp = true; }
+      fn(el);
+      if (rebuild) { renderSteps(); } else syncSteps();
+      changed();
+    };
+    const blurReset = el => el && el.addEventListener("blur", () => { el._cp = false; syncSteps(true); });
+    const q = c => tr.querySelector(c);
+    q(".type").onchange = edit(el => convertStep(st, el.value), true);
+    if (q(".hz")) {
+      q(".hz").oninput = e => {
+        const v = parsePitch(e.target.value);
+        e.target.classList.toggle("bad", v === null);
+        if (v !== null) edit(() => { st.hz = v; })(e);
+      };
+      blurReset(q(".hz"));
+    }
+    if (q(".rate")) q(".rate").onchange = edit(el => { st.rate = el.value; }, true);
+    const numIn = (cls, key, lo, hi) => {
+      const el = q(cls); if (!el) return;
+      el.oninput = e => {
+        const v = Number(e.target.value);
+        const ok = e.target.value !== "" && Number.isInteger(v) && v >= lo && v <= hi;
+        e.target.classList.toggle("bad", !ok);
+        if (ok) edit(() => { st[key] = v; })(e);
+      };
+      blurReset(el);
+    };
+    numIn(".slide", "slide", -2000, 2000);
+    numIn(".frames", "frames", 1, 255);
+    numIn(".volr", "vol", 0, 15);
+    if (q(".volr")) q(".volr").addEventListener("change", e => e.target.blur());   // keep arrow keys / space for the editor
+    tr.querySelectorAll("[data-a]").forEach(b => b.onclick = () => stepAction(b.dataset.a, i));
+    tb.appendChild(tr);
+  });
+  syncSteps(true);
+}
+function syncSteps(force) {
+  const s = snd();
+  document.querySelectorAll("#steps tbody tr").forEach(tr => {
+    const st = s.steps[+tr.dataset.i];
+    if (!st) return;
+    const set = (cls, v) => { const el = tr.querySelector(cls); if (el && (force || el !== document.activeElement)) { el.value = v; el.classList.remove("bad"); } };
+    set(".hz", st.hz !== undefined ? showPitch(st.hz) : "");
+    set(".slide", st.slide);
+    set(".frames", st.frames);
+    set(".volr", st.vol);
+    const vs = tr.querySelector(".vol span"); if (vs) vs.textContent = st.vol;
+    const ms = tr.querySelector(".ms"); if (ms) ms.textContent = Math.round(st.frames * 1000 / S.fps) + " ms";
+    const h = tr.querySelector(".pitch .hint");
+    if (h && (st.type === "tone" || st.type === "sweep")) { const r = stepHint(st); h.textContent = r.text; h.classList.toggle("warn", r.warn); }
+  });
+}
+function markSel() {
+  document.querySelectorAll("#steps tbody tr").forEach(tr => tr.classList.toggle("sel", +tr.dataset.i === S.step));
+}
+function convertStep(st, type) {
+  const hz = st.hz ?? "A5", vol = st.vol ?? 12;
+  for (const k of ["hz", "slide", "vol", "rate"]) delete st[k];
+  st.type = type;
+  if (type === "tone") Object.assign(st, { hz, vol });
+  if (type === "sweep") Object.assign(st, { hz, slide: -20, vol });
+  if (type === "noise") Object.assign(st, { rate: "MID", vol });
+  const f = st.frames; delete st.frames; st.frames = f;   // keep key order tidy
+}
+function newStep(type, like) {
+  const st = { type, frames: like?.frames ?? 6 };
+  convertStep(st, type);
+  if (like?.hz !== undefined && st.hz !== undefined) st.hz = like.hz;
+  if (like?.vol !== undefined && st.vol !== undefined) st.vol = like.vol;
+  return st;
+}
+function addStep(type) {
+  checkpoint();
+  const s = snd();
+  const like = s.steps[S.step];
+  const at = s.steps.length ? S.step + 1 : 0;
+  s.steps.splice(at, 0, newStep(type, like));
+  S.step = at;
+  structural();
+}
+function stepAction(a, i) {
+  const s = snd();
+  if (a === "del" && s.steps.length <= 1) return status("A sound needs at least one step.", "err");
+  checkpoint();
+  if (a === "up" && i > 0) { [s.steps[i - 1], s.steps[i]] = [s.steps[i], s.steps[i - 1]]; S.step = i - 1; }
+  else if (a === "down" && i < s.steps.length - 1) { [s.steps[i + 1], s.steps[i]] = [s.steps[i], s.steps[i + 1]]; S.step = i + 1; }
+  else if (a === "dup") { s.steps.splice(i + 1, 0, clone(s.steps[i])); S.step = i + 1; }
+  else if (a === "del") { s.steps.splice(i, 1); S.step = clamp(i, 0, s.steps.length - 1); }
+  else { S.undo.pop(); return; }
+  structural();
+}
+function structural() { renderSteps(); changed(); }
+function changed() { renderHeader(); renderCode(); renderList(); drawTimeline(); }
+function refreshAll() { S.step = clamp(S.step, 0, Math.max(0, snd().steps.length - 1)); renderList(); renderMain(); }
+
+/* ---------- code view */
+function stepCode(st) {
+  if (st.type === "tone") return `TONE(${st.hz}, ${st.vol}, ${st.frames})`;
+  if (st.type === "sweep") return `SWEEP(${st.hz}, ${st.slide}, ${st.vol}, ${st.frames})`;
+  if (st.type === "noise") return `NOISE(${st.rate}, ${st.vol}, ${st.frames})`;
+  return `REST(${st.frames})`;
+}
+function renderCode() {
+  const s = snd();
+  $("code").textContent = `static const Step ${s.name}[] = { ${[...s.steps.map(stepCode), "END"].join(", ")} };\n\n` +
+    `/* play it from the game: */\nsfx_play(${enumName(s.name)});`;
+}
+
+/* ============================================================ timeline */
+const RULER = 18, PITCH_H = 230, GAP = 8, VOL_H = 80, WAVE_H = 64, GUTTER = 46;
+const PITCH_Y = RULER, VOL_Y = PITCH_Y + PITCH_H + GAP, WAVE_Y = VOL_Y + VOL_H + GAP, H = WAVE_Y + WAVE_H + 4;
+let zoom = 0, pxPerFrame = 12, range = null, drag = null, waveCache = { key: "", peaks: null };
+
+function pitchRange(s) {
+  if (drag && range) return range;
+  let lo = 110, hi = 2000;
+  for (const st of s.steps) if (st.type === "tone" || st.type === "sweep") {
+    const a = hzOf(st.hz), b = st.type === "sweep" ? a + st.slide * (st.frames - 1) : a;
+    hi = Math.max(hi, a * 1.3, b * 1.3); lo = Math.min(lo, Math.max(60, Math.min(a, b) / 1.2));
+  }
+  return range = { lo: Math.log2(lo / 1.04), hi: Math.log2(Math.min(hi, 20000)) };
+}
+const yOfHz = hz => PITCH_Y + 6 + (PITCH_H - 12) * (1 - (Math.log2(Math.max(hz, 1)) - range.lo) / (range.hi - range.lo));
+const hzOfY = y => Math.pow(2, range.lo + (1 - (y - PITCH_Y - 6) / (PITCH_H - 12)) * (range.hi - range.lo));
+const yOfVol = v => VOL_Y + VOL_H - 4 - (VOL_H - 8) * v / 15;
+const volOfY = y => clamp(Math.round((VOL_Y + VOL_H - 4 - y) / (VOL_H - 8) * 15), 0, 15);
+
+function setupCanvas(cv, w, h) {
+  const r = devicePixelRatio || 1;
+  if (cv.width !== Math.round(w * r) || cv.height !== Math.round(h * r)) {
+    cv.width = Math.round(w * r); cv.height = Math.round(h * r);
+    cv.style.width = w + "px"; cv.style.height = h + "px";
+  }
+  const g = cv.getContext("2d");
+  g.setTransform(r, 0, 0, r, 0, 0);
+  return g;
+}
+function wavePeaks(s) {
+  const key = JSON.stringify(s.steps) + S.fps;
+  if (waveCache.key !== key) waveCache = { key, data: synth(s.steps, S.fps, 0) };
+  return waveCache.data;
+}
+
+function drawTimeline() {
+  const cv = $("cv"); if (!cv) return;
+  const s = snd(), total = totalFrames(s);
+  const avail = $("scroll").clientWidth;
+  pxPerFrame = zoom || clamp(Math.floor((avail - 20) / (total + 10)), 4, 40);
+  const W = Math.max(avail, (total + 10) * pxPerFrame + 10);
+  const g = setupCanvas(cv, W, H);
+  pitchRange(s);
+  g.clearRect(0, 0, W, H);
+
+  // lane backgrounds
+  g.fillStyle = "#15171b";
+  g.fillRect(0, PITCH_Y, W, PITCH_H); g.fillRect(0, VOL_Y, W, VOL_H); g.fillRect(0, WAVE_Y, W, WAVE_H);
+
+  // pitch grid: a line at every C, faint at every G
+  g.lineWidth = 1;
+  for (let oct = 1; oct <= 9; oct++) for (const [semi, alpha] of [[0, .13], [7, .05]]) {
+    const hz = 440 * Math.pow(2, (12 * (oct + 1) + semi - 69) / 12), y = Math.round(yOfHz(hz)) + .5;
+    if (y < PITCH_Y || y > PITCH_Y + PITCH_H) continue;
+    g.strokeStyle = `rgba(255,255,255,${alpha})`; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke();
+  }
+  for (const v of [5, 10, 15]) {
+    const y = Math.round(yOfVol(v)) + .5;
+    g.strokeStyle = "rgba(255,255,255,.06)"; g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke();
+  }
+
+  // ruler
+  g.fillStyle = "#8c919c"; g.font = "10px ui-monospace, Menlo, monospace"; g.textBaseline = "middle";
+  const every = pxPerFrame >= 10 ? 5 : pxPerFrame >= 5 ? 10 : 20;
+  for (let f = 0; f <= total + 10; f += every) {
+    const x = f * pxPerFrame + .5;
+    g.fillStyle = "rgba(255,255,255,.07)"; g.fillRect(x, PITCH_Y, 1, H - PITCH_Y);
+    g.fillStyle = f > total ? "#4a4e57" : "#8c919c"; g.fillText(f, x + 3, RULER / 2);
+  }
+
+  // steps
+  let f0 = 0;
+  const fs = frameStates(s.steps);
+  s.steps.forEach((st, i) => {
+    const x0 = f0 * pxPerFrame, x1 = (f0 + st.frames) * pxPerFrame, col = COLORS[st.type];
+    if (i === S.step) { g.fillStyle = "rgba(122,162,255,.10)"; g.fillRect(x0, PITCH_Y, x1 - x0, H - PITCH_Y); }
+    // block boundaries
+    g.fillStyle = i === S.step ? "rgba(122,162,255,.7)" : "rgba(255,255,255,.16)";
+    g.fillRect(Math.round(x1) - 1, PITCH_Y, 1, PITCH_H + GAP + VOL_H);
+    // pitch lane
+    if (st.type === "tone" || st.type === "sweep") {
+      g.strokeStyle = col; g.lineWidth = i === S.step ? 4 : 3; g.lineCap = "round";
+      g.beginPath();
+      for (let k = 0; k < st.frames; k++) {
+        const hz = fs[f0 + k].hz, y = yOfHz(hz);
+        const xa = (f0 + k) * pxPerFrame, xb = xa + pxPerFrame;
+        if (st.type === "tone") { if (k === 0) g.moveTo(xa + 2, y); if (k === st.frames - 1) g.lineTo(xb - 2, y); }
+        else { if (k === 0) g.moveTo(xa + 2, y); else g.lineTo(xa, y); if (k === st.frames - 1) g.lineTo(xb - 2, y); }
+      }
+      g.stroke();
+      if (x1 - x0 > 34) {
+        g.fillStyle = col; g.font = "10px ui-monospace, Menlo, monospace"; g.textBaseline = "bottom";
+        g.fillText(showPitch(st.hz), x0 + 3, yOfHz(fs[f0].hz) - 5);
+      }
+    } else if (st.type === "noise") {
+      const top = PITCH_Y + PITCH_H - 34 - (2 - NOISE_RATES.indexOf(st.rate)) * 0, bot = PITCH_Y + PITCH_H - 4;
+      g.save(); g.beginPath(); g.rect(x0 + 1, top, x1 - x0 - 2, bot - top); g.clip();
+      g.fillStyle = "rgba(246,135,179,.12)"; g.fillRect(x0, top, x1 - x0, bot - top);
+      g.strokeStyle = "rgba(246,135,179,.6)"; g.lineWidth = 1;
+      const gapPx = { HISS: 3, MID: 5, RUMBLE: 8 }[st.rate];
+      for (let x = x0 - 40; x < x1; x += gapPx) { g.beginPath(); g.moveTo(x, bot); g.lineTo(x + 30, top); g.stroke(); }
+      g.restore();
+      if (x1 - x0 > 40) { g.fillStyle = COLORS.noise; g.font = "10px ui-monospace, Menlo, monospace"; g.textBaseline = "bottom"; g.fillText(st.rate, x0 + 3, top - 2); }
+    }
+    // volume lane
+    if (st.type !== "rest") {
+      const y = yOfVol(st.vol);
+      g.fillStyle = col + (i === S.step ? "cc" : "88");
+      g.fillRect(x0 + 1, y, x1 - x0 - 2, VOL_Y + VOL_H - 4 - y);
+      g.fillStyle = col; g.fillRect(x0 + 1, y, x1 - x0 - 2, 2);
+      if (x1 - x0 > 16) { g.fillStyle = "#0b0c0e"; g.font = "bold 10px ui-monospace, Menlo, monospace"; g.textBaseline = "top"; g.fillText(st.vol, x0 + 4, y + 4); }
+    }
+    f0 += st.frames;
+  });
+
+  // waveform
+  const data = wavePeaks(s), spf = RATE / S.fps, mid = WAVE_Y + WAVE_H / 2;
+  g.fillStyle = "#7aa2ff99";
+  for (let x = 0; x < total * pxPerFrame; x++) {
+    const a = Math.floor(x / pxPerFrame * spf), b = Math.min(data.length, Math.floor((x + 1) / pxPerFrame * spf));
+    let mn = 0, mx = 0;
+    for (let i = a; i < b; i++) { const v = data[i]; if (v < mn) mn = v; if (v > mx) mx = v; }
+    g.fillRect(x, mid - mx * WAVE_H * .68, 1, Math.max(1, (mx - mn) * WAVE_H * .68));
+  }
+
+  // end marker + playhead
+  g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(total * pxPerFrame, PITCH_Y, 1, H - PITCH_Y);
+  const ph = playheadFrame();
+  if (ph >= 0) { g.fillStyle = "#fff"; g.fillRect(Math.round(ph * pxPerFrame), 0, 2, H); }
+
+  drawGutter();
+}
+function drawGutter() {
+  const g = setupCanvas($("gutter"), GUTTER, H);
+  g.fillStyle = "#1a1c21"; g.fillRect(0, 0, GUTTER, H);
+  g.font = "10px ui-monospace, Menlo, monospace"; g.textBaseline = "middle"; g.textAlign = "right";
+  for (let oct = 1; oct <= 9; oct++) {
+    const hz = 440 * Math.pow(2, (12 * (oct + 1) - 69) / 12), y = yOfHz(hz);
+    if (y < PITCH_Y + 6 || y > PITCH_Y + PITCH_H - 6) continue;
+    g.fillStyle = "#8c919c"; g.fillText("C" + oct, GUTTER - 6, y);
+  }
+  for (const v of [0, 5, 10, 15]) { g.fillStyle = "#5d626d"; g.fillText(v, GUTTER - 6, yOfVol(v)); }
+  g.save(); g.fillStyle = "#5d626d"; g.textAlign = "left";
+  const vlabel = (txt, yc) => { g.save(); g.translate(9, yc); g.rotate(-Math.PI / 2); g.textAlign = "center"; g.fillText(txt, 0, 0); g.restore(); };
+  vlabel("PITCH", PITCH_Y + PITCH_H / 2); vlabel("VOL", VOL_Y + VOL_H / 2); vlabel("WAVE", WAVE_Y + WAVE_H / 2);
+  g.restore();
+}
+
+/* ---------- timeline interaction */
+function hit(e) {
+  const r = $("cv").getBoundingClientRect();
+  const x = e.clientX - r.left, y = e.clientY - r.top;
+  const s = snd();
+  let f0 = 0, idx = -1, edge = -1;
+  for (let i = 0; i < s.steps.length; i++) {
+    const x0 = f0 * pxPerFrame, x1 = (f0 + s.steps[i].frames) * pxPerFrame;
+    if (Math.abs(x - x1) <= 5 && y >= PITCH_Y && y < WAVE_Y) edge = i;
+    if (x >= x0 && x < x1) idx = i;
+    f0 += s.steps[i].frames;
+  }
+  const lane = y < PITCH_Y ? "ruler" : y < PITCH_Y + PITCH_H ? "pitch" : y < VOL_Y + VOL_H ? "vol" : "wave";
+  return { x, y, idx, edge, lane, starts: f0 };
+}
+function stepStart(i) { let f = 0; for (let k = 0; k < i; k++) f += snd().steps[k].frames; return f; }
+function onHover(e) {
+  if (drag) return onMove(e);
+  const h = hit(e), st = snd().steps[h.idx];
+  $("cv").style.cursor = h.edge >= 0 ? "ew-resize"
+    : st && h.lane === "pitch" && (st.type === "tone" || st.type === "sweep") ? "ns-resize"
+    : st && h.lane === "vol" && st.type !== "rest" ? "ns-resize" : "default";
+}
+function onDown(e) {
+  if (e.button !== 0) return;
+  const h = hit(e);
+  if (h.edge >= 0) { drag = { kind: "len", i: h.edge, start: stepStart(h.edge) }; S.step = h.edge; }
+  else if (h.idx >= 0) {
+    S.step = h.idx;
+    const st = snd().steps[h.idx];
+    if (h.lane === "pitch" && (st.type === "tone" || st.type === "sweep")) drag = { kind: e.shiftKey && st.type === "sweep" ? "end" : "pitch", i: h.idx };
+    else if (h.lane === "vol" && st.type !== "rest") drag = { kind: "vol", i: h.idx };
+  } else return;
+  markSel();
+  if (drag) {
+    drag.before = JSON.stringify({ sounds: S.sounds, cur: S.cur, step: S.step });
+    drag.snapshot = JSON.stringify(snd().steps);
+    $("cv").setPointerCapture(e.pointerId);
+    $("cv").addEventListener("pointerup", onUp, { once: true });
+    onMove(e);
+  } else drawTimeline();
+}
+function onMove(e) {
+  if (!drag) return;
+  const h = hit(e), st = snd().steps[drag.i];
+  if (drag.kind === "len") st.frames = clamp(Math.round(h.x / pxPerFrame) - drag.start, 1, 255);
+  else if (drag.kind === "vol") st.vol = volOfY(h.y);
+  else if (drag.kind === "pitch") {
+    const hz = hzOfY(h.y);
+    if (e.altKey) st.hz = clamp(Math.round(hz), 110, 20000);
+    else { const n = nearestNote(Math.max(hz, 110)); st.hz = noteHz(n.tok) < 110 ? 110 : n.tok; }
+  } else if (drag.kind === "end") {
+    const start = hzOf(st.hz), target = hzOfY(h.y);
+    st.slide = clamp(Math.round((target - start) / Math.max(1, st.frames - 1)), -2000, 2000);
+  }
+  syncSteps(); changed();
+}
+function onUp() {
+  if (drag && JSON.stringify(snd().steps) !== drag.snapshot) { S.undo.push(drag.before); S.redo = []; }
+  drag = null; range = null;
+  changed();
+}
+function onDbl(e) {
+  const h = hit(e);
+  if (h.idx >= 0 || h.lane !== "pitch") return;
+  checkpoint();
+  const s = snd(), n = nearestNote(Math.max(110, hzOfY(h.y)));
+  const frames = clamp(Math.round(h.x / pxPerFrame) - h.starts, 2, 255);
+  s.steps.push({ type: "tone", hz: noteHz(n.tok) < 110 ? 110 : n.tok, vol: 12, frames: Math.min(frames, 8) });
+  S.step = s.steps.length - 1;
+  structural();
+}
+
+/* ============================================================ sounds: new / duplicate / delete / rename */
+function uniqueName(base) {
+  let n = base, k = 2;
+  while (S.sounds.some(s => s.name === n)) n = `${base}${k++}`;
+  return n;
+}
+function nameDialog(title, initial, onOk) {
+  const d = $("nameDlg"), inp = $("nameIn"), err = $("nameErr");
+  $("nameTitle").textContent = title;
+  inp.value = initial; err.textContent = ""; $("nameEnum").textContent = enumName(initial);
+  inp.oninput = () => { $("nameEnum").textContent = enumName(inp.value || "…"); err.textContent = ""; };
+  const ok = () => {
+    const e = nameError(inp.value.trim(), title.startsWith("Rename") ? S.cur : -1);
+    if (e) { err.textContent = e; return; }
+    d.close(); onOk(inp.value.trim());
+  };
+  $("nameOk").onclick = ok;
+  $("nameCancel").onclick = () => d.close();
+  inp.onkeydown = e => { if (e.key === "Enter") { e.preventDefault(); ok(); } };
+  d.showModal(); inp.select();
+}
+function renameDialog() {
+  nameDialog(`Rename "${snd().name}"`, snd().name, n => { checkpoint(); snd().name = n; refreshAll(); });
+}
+$("new").onclick = () => nameDialog("New sound", uniqueName("sound"), n => {
+  checkpoint();
+  S.sounds.push({ name: n, steps: [{ type: "tone", hz: "A5", vol: 12, frames: 6 }] });
+  S.cur = S.sounds.length - 1; S.step = 0; refreshAll();
+});
+$("dup").onclick = () => nameDialog("Duplicate as", uniqueName(snd().name + "_copy"), n => {
+  checkpoint();
+  S.sounds.splice(S.cur + 1, 0, { name: n, steps: clone(snd().steps) });
+  S.cur++; refreshAll();
+});
+$("del").onclick = () => {
+  const s = snd(), refs = s.orig ? S.refs[s.orig] || [] : [];
+  if (refs.length) return status(`"${s.name}" is played by the game at ${refs.join(", ")}. Remove those sfx_play calls first.`, "err");
+  if (!confirm(`Delete "${s.name}"? (Nothing is written until you save, and Undo brings it back.)`)) return;
+  checkpoint();
+  S.sounds.splice(S.cur, 1);
+  S.cur = clamp(S.cur, 0, S.sounds.length - 1); S.step = 0; refreshAll();
+};
+
+/* ============================================================ recipes & random generator */
+const RECIPES = {
+  coin: [{ type: "tone", hz: 988, vol: 13, frames: 4 }, { type: "tone", hz: 1319, vol: 13, frames: 12 }],
+  laser: [{ type: "sweep", hz: 1600, slide: -110, vol: 14, frames: 13 }],
+  explosion: [{ type: "noise", rate: "MID", vol: 15, frames: 6 }, { type: "noise", rate: "RUMBLE", vol: 13, frames: 8 },
+    { type: "noise", rate: "RUMBLE", vol: 9, frames: 10 }, { type: "noise", rate: "RUMBLE", vol: 5, frames: 12 }],
+  siren: [{ type: "sweep", hz: 500, slide: 40, vol: 13, frames: 12 }, { type: "sweep", hz: 980, slide: -40, vol: 13, frames: 12 },
+    { type: "sweep", hz: 500, slide: 40, vol: 13, frames: 12 }],
+  blip: [{ type: "tone", hz: 1800, vol: 8, frames: 2 }],
+  fanfare: [{ type: "tone", hz: "G4", vol: 13, frames: 6 }, { type: "tone", hz: "C5", vol: 13, frames: 6 }, { type: "tone", hz: "E5", vol: 13, frames: 6 },
+    { type: "tone", hz: "G5", vol: 14, frames: 14 }, { type: "tone", hz: "E5", vol: 13, frames: 5 }, { type: "tone", hz: "G5", vol: 15, frames: 20 },
+    { type: "tone", hz: "G5", vol: 9, frames: 8 }, { type: "tone", hz: "G5", vol: 5, frames: 8 }],
+};
+const R = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const SCALE = ["C", "D", "E", "G", "A"];
+const rNote = (lo, hi) => pick(SCALE) + R(lo, hi);
+const up = (tok, semis) => { const n = nearestNote(noteHz(tok) * Math.pow(2, semis / 12)); return n.tok; };
+function fade(st, n = 2) {
+  const out = [st];
+  for (let k = 1; k <= n; k++) out.push({ ...st, vol: Math.max(1, st.vol - 4 * k), frames: R(4, 8) });
+  return out;
+}
+const GEN = {
+  pickup() { const a = rNote(5, 6); return [{ type: "tone", hz: a, vol: 13, frames: R(3, 5) }, ...fade({ type: "tone", hz: up(a, pick([5, 7, 12])), vol: 13, frames: R(6, 12) }, R(0, 2))]; },
+  laser() { return [{ type: "sweep", hz: R(1100, 2200), slide: -R(50, 150), vol: R(12, 15), frames: R(8, 16) }]; },
+  explosion() {
+    return [{ type: "noise", rate: pick(["HISS", "MID"]), vol: 15, frames: R(2, 6) }, { type: "noise", rate: "RUMBLE", vol: 13, frames: R(6, 10) },
+      { type: "noise", rate: "RUMBLE", vol: 9, frames: R(8, 12) }, { type: "noise", rate: "RUMBLE", vol: 5, frames: R(10, 16) }];
+  },
+  powerup() {
+    const out = [{ type: "sweep", hz: R(250, 450), slide: R(30, 70), vol: 12, frames: R(8, 14) }];
+    let n = rNote(5, 5);
+    for (let k = 0; k < R(2, 4); k++) { out.push({ type: "tone", hz: n, vol: 12, frames: R(3, 5) }); n = up(n, pick([4, 5, 7])); }
+    out.push(...fade({ type: "tone", hz: n, vol: 13, frames: R(8, 12) }, 1));
+    return out;
+  },
+  hit() { return [{ type: "noise", rate: "HISS", vol: 15, frames: R(2, 3) }, { type: "sweep", hz: R(350, 700), slide: -R(18, 40), vol: 13, frames: R(6, 10) }]; },
+  jump() { return [{ type: "sweep", hz: R(220, 380), slide: R(25, 55), vol: 12, frames: R(8, 13) }]; },
+  blip() { return [{ type: "tone", hz: pick([R(900, 2200), rNote(6, 7)]), vol: R(7, 12), frames: R(2, 4) }]; },
+  error() { const hz = R(110, 170), a = R(5, 8); return [{ type: "tone", hz, vol: 13, frames: a }, { type: "rest", frames: R(2, 4) }, { type: "tone", hz, vol: 13, frames: a + R(1, 4) }]; },
+};
+function replaceSteps(steps, label) {
+  checkpoint();
+  snd().steps = clone(steps).map(st => { const f = st.frames; delete st.frames; st.frames = f; return st; });
+  S.step = 0; structural(); play();
+  status(label);
+}
+$("applyRecipe").onclick = () => { const k = $("recipe").value; if (k) replaceSteps(RECIPES[k], `Used the "${$("recipe").selectedOptions[0].text}" recipe. Undo to go back.`); };
+$("gen").onclick = () => replaceSteps(GEN[$("genKind").value](), "Random sound. Click again for another, or Undo.");
+
+/* ============================================================ header & keys */
+$("undo").onclick = () => restore(S.undo, S.redo);
+$("redo").onclick = () => restore(S.redo, S.undo);
+$("save").onclick = save;
+$("wav").onclick = exportWav;
+$("revert").onclick = async () => {
+  if (!confirm("Throw away all unsaved edits and reload src/sfx.c?")) return;
+  try { await load(); refreshAll(); status("Reverted to src/sfx.c.", "ok"); } catch (e) { status(e.message, "err"); }
+};
+$("region").onchange = e => { S.fps = +e.target.value; stop(); refreshAll(); };
+$("loop").onchange = () => { if (srcNode) { const i = playIdx; stop(); play(i); } };
+addEventListener("resize", () => drawTimeline());
+addEventListener("beforeunload", e => { if (dirty()) { e.preventDefault(); e.returnValue = ""; } });
+addEventListener("keydown", e => {
+  const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName);
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); save(); return; }
+  if ($("nameDlg").open) return;
+  if (mod && e.key.toLowerCase() === "z") { if (typing) return; e.preventDefault(); e.shiftKey ? restore(S.redo, S.undo) : restore(S.undo, S.redo); return; }
+  if (mod && e.key.toLowerCase() === "y") { if (typing) return; e.preventDefault(); restore(S.redo, S.undo); return; }
+  if (typing) { if (e.key === "Escape") document.activeElement.blur(); return; }
+  const s = snd(), st = s?.steps[S.step];
+  if (e.key === " ") { e.preventDefault(); play(); }
+  else if (e.key === "ArrowRight") { S.step = clamp(S.step + 1, 0, s.steps.length - 1); markSel(); drawTimeline(); e.preventDefault(); }
+  else if (e.key === "ArrowLeft") { S.step = clamp(S.step - 1, 0, s.steps.length - 1); markSel(); drawTimeline(); e.preventDefault(); }
+  else if ((e.key === "ArrowUp" || e.key === "ArrowDown") && st && st.hz !== undefined) {
+    e.preventDefault(); checkpoint();
+    const semis = (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 12 : 1);
+    const n = nearestNote(hzOf(st.hz) * Math.pow(2, semis / 12));
+    st.hz = noteHz(n.tok) < 110 ? 110 : n.tok;
+    syncSteps(true); changed();
+  }
+  else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); stepAction("del", S.step); }
+  else if (e.key.toLowerCase() === "d" && !mod) stepAction("dup", S.step);
+});
+
+load().then(refreshAll).catch(e => { $("main").innerHTML = ""; const p = document.createElement("div"); p.id = "loading"; p.style.color = "var(--danger)"; p.textContent = e.message; $("main").appendChild(p); });
+</script>
+</body>
+</html>

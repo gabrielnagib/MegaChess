@@ -1,17 +1,20 @@
 /*
- * MEGA CHESS - two-player hot-seat chess for the Sega Mega Drive (SGDK).
+ * MEGA CHESS - chess for the Sega Mega Drive (SGDK): two players hot-seat, or against the CPU.
  *
  * Controls (pad 1 or pad 2 - either pad drives whoever's turn it is):
  *   D-PAD   move the cursor
  *   A / C   select a piece / move it to the highlighted square / confirm
  *   B       cancel selection
- *   START   start a game / restart (asks for confirmation mid-game)
+ *   START   start a game / back to the menu (asks for confirmation mid-game)
+ * On the title menu UP/DOWN picks a setting and LEFT/RIGHT changes it.
  *
  * Rendering: board squares are 3x3-tile blocks on plane A, the frame and side panel are on
- * plane B, pieces and the cursor are 24x24 hardware sprites. All rules live in chess.c.
+ * plane B, pieces and the cursor are 24x24 hardware sprites. All rules live in chess.c, the computer
+ * opponent in ai.c.
  */
 #include <genesis.h>
 #include "chess.h"
+#include "ai.h"
 #include "gfx_data.h"
 #include "sfx.h"
 
@@ -51,6 +54,25 @@ static bool spritesDirty;
 static u16  spriteCount;
 static u16  tileBoard, tileSprite;
 
+/* title-menu settings */
+static u8   optCpu;                 /* 0 = two players, 1 = against the CPU */
+static u8   optLevel = 1;           /* index into levels[] */
+static u8   optColor;               /* the human's colour against the CPU */
+static u8   menuRow;
+
+static s16  cpuSide = -1;           /* colour the CPU plays, -1 = none */
+static bool flipped;                /* board drawn with Black at the bottom */
+static aiu32 history[100];          /* positions since the last capture / pawn move */
+static u16  historyLen;
+static u32  thinkStart, thinkTick;
+
+typedef struct { const char *name; u8 depth; u16 jitter; u8 seconds; } Level;
+static const Level levels[3] = {
+    { "EASY",   1, 150, 3 },    /* one move ahead, often careless */
+    { "NORMAL", 3,  15, 6 },
+    { "HARD",   8,   6, 15 },   /* as deep as it gets within the time limit */
+};
+
 static const u8 promoPieces[4] = { QUEEN, ROOK, BISHOP, KNIGHT };
 static const char *const promoNames[4] = { "< QUEEN  >", "< ROOK   >", "< BISHOP >", "< KNIGHT >" };
 
@@ -67,8 +89,9 @@ static const u16 palWhite[16]  = { 0, 0x222, 0xEEE, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 static const u16 palBlack[16]  = { 0, 0xCCC, 0x222, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x0EE };
 
 /* ---------------------------------------------------------------- helpers */
-static inline u16 sqTileX(int file) { return BOARD_TX + file * 3; }
-static inline u16 sqTileY(int rank) { return BOARD_TY + (7 - rank) * 3; }
+static inline u16 sqTileX(int file) { return BOARD_TX + (flipped ? 7 - file : file) * 3; }
+static inline u16 sqTileY(int rank) { return BOARD_TY + (flipped ? rank : 7 - rank) * 3; }
+static inline bool cpuToMove(void) { return cpuSide == pos.side; }
 
 static void put(const char *s, u16 x, u16 y, u16 pal)
 {
@@ -156,7 +179,7 @@ static void drawLabels(void)
 static void updateSprites(void)
 {
     int sq, n = 1;
-    bool showCursor = (state == GS_PLAY || state == GS_PROMO);
+    bool showCursor = (state == GS_PLAY || state == GS_PROMO) && !cpuToMove();
 
     VDP_setSprite(0, showCursor ? sqTileX(curF) * 8 : 0, showCursor ? sqTileY(curR) * 8 : 300,
                   SPRITE_SIZE(3, 3), TILE_ATTR_FULL(PAL_CURSOR, 1, 0, 0, tileSprite));
@@ -185,10 +208,12 @@ static void moveCursorSprite(void)
 static void drawTurn(void)
 {
     clearRow(4); clearRow(5);
+    clearRow(6);
     if (state == GS_TITLE) return;
     put("TURN", PANEL_TX, 4, PAL_CURSOR);
     if (pos.side == WHITE) put("WHITE", PANEL_TX, 5, PAL_WHITE);
     else                   put("BLACK", PANEL_TX, 5, PAL_BLACK);
+    if (cpuSide >= 0) put(cpuToMove() ? "(CPU)" : "(YOU)", PANEL_TX, 6, PAL_CURSOR);
 }
 
 static void drawTimer(void)
@@ -220,7 +245,9 @@ static void setMsg(const char *a, const char *b, u16 pal, u16 frames)
 /* message describing the current game status (shown when no transient message is active) */
 static void showBaseMsg(void)
 {
-    const char *winner = pos.side == WHITE ? "BLACK WINS" : "WHITE WINS";   /* side to move was mated */
+    /* the side to move is the one that was mated */
+    const char *winner = cpuSide >= 0 ? (cpuToMove() ? "YOU WIN" : "CPU WINS")
+                                      : (pos.side == WHITE ? "BLACK WINS" : "WHITE WINS");
     switch (state == GS_OVER ? status : (status == ST_CHECK ? ST_CHECK : ST_NORMAL))
     {
         case ST_CHECK:     setMsg("CHECK!", NULL, PAL_BLACK, 0); break;
@@ -235,18 +262,39 @@ static void showBaseMsg(void)
 static void drawHelp(void)
 {
     VDP_clearTextArea(PANEL_TX, 21, 12, 5);
-    if (state == GS_TITLE || state == GS_OVER)
+    if (state == GS_TITLE)
+    {
+        put("UP/DN PICK", PANEL_TX, 23, PAL_CURSOR);
+        put("<>  CHANGE", PANEL_TX, 24, PAL_CURSOR);
+    }
+    else if (state == GS_OVER)
     {
         put("START:", PANEL_TX, 23, PAL_CURSOR);
-        put("NEW GAME", PANEL_TX, 24, PAL_CURSOR);
+        put("MENU", PANEL_TX, 24, PAL_CURSOR);
     }
     else
     {
         put("DPAD  MOVE", PANEL_TX, 21, PAL_CURSOR);
         put("A     PICK", PANEL_TX, 22, PAL_CURSOR);
         put("B     BACK", PANEL_TX, 23, PAL_CURSOR);
-        put("START NEW", PANEL_TX, 24, PAL_CURSOR);
+        put("START MENU", PANEL_TX, 24, PAL_CURSOR);
     }
+}
+
+static void drawMenuItem(u8 row, u16 y, const char *title, const char *val)
+{
+    clearRow(y); clearRow(y + 1);
+    if (!title) return;
+    put(title, PANEL_TX, y, PAL_CURSOR);
+    if (menuRow == row) put(">", PANEL_TX, y + 1, PAL_BLACK);
+    put(val, PANEL_TX + 1, y + 1, menuRow == row ? PAL_BLACK : PAL_WHITE);
+}
+
+static void drawMenu(void)
+{
+    drawMenuItem(0, 5, "MODE", optCpu ? "VS CPU" : "2 PLAYERS");
+    drawMenuItem(1, 8, optCpu ? "LEVEL" : NULL, levels[optLevel].name);
+    drawMenuItem(2, 11, optCpu ? "YOU PLAY" : NULL, optColor == WHITE ? "WHITE" : "BLACK");
 }
 
 static void drawPanelStatic(void)
@@ -265,18 +313,49 @@ static void clearSelection(void)
     selCount = 0;
 }
 
-static void newGame(void)
+/* back to the menu, with the starting position on the board */
+static void showTitle(void)
 {
+    state = GS_TITLE;
+    cpuSide = -1;
+    flipped = optCpu && optColor == BLACK;      /* preview the side the board will face */
     chess_init(&pos);
     clearSelection();
     lastFrom = lastTo = -1;
-    curF = 4; curR = 1;
+    status = ST_NORMAL;
+    VDP_clearTextArea(PANEL_TX, 4, 11, 17);
+    drawBoard();
+    drawLabels();
+    updateSprites();
+    drawMenu();
+    drawHelp();
+    msgTimer = 0;
+}
+
+static void rememberPosition(void)
+{
+    if (pos.halfmove == 0) historyLen = 0;      /* nothing before a capture or pawn move can recur */
+    if (historyLen < 100) history[historyLen++] = ai_hash(&pos);
+}
+
+static void newGame(void)
+{
+    cpuSide = optCpu ? (optColor ^ 1) : -1;
+    flipped = optCpu && optColor == BLACK;
+    chess_init(&pos);
+    historyLen = 0;
+    rememberPosition();
+    clearSelection();
+    lastFrom = lastTo = -1;
+    curF = 4; curR = flipped ? 6 : 1;
     status = ST_NORMAL;
     lastSecs[WHITE] = lastSecs[BLACK] = 0;
     shownSecs = 0;
     turnStart = vtimer;
     state = GS_PLAY;
+    VDP_clearTextArea(PANEL_TX, 4, 11, 17);
     drawBoard();
+    drawLabels();
     updateSprites();
     drawPanelStatic();
     showBaseMsg();
@@ -327,6 +406,7 @@ static void executeMove(const Move *m)
         if (b >= 0) drawSquare(b);
     }
     chess_make(&pos, m);
+    rememberPosition();
     lastSecs[mover] = secs;
     turnStart = vtimer;
     shownSecs = 0;
@@ -419,6 +499,35 @@ static void handlePromo(u16 pressed)
     }
 }
 
+static void handleMenu(u16 pressed)
+{
+    u8 rows = optCpu ? 3 : 1;
+    int step = 0;
+
+    if (pressed & (BUTTON_START | BUTTON_A | BUTTON_C)) { newGame(); return; }
+    if (pressed & BUTTON_UP)    menuRow = (menuRow + rows - 1) % rows;
+    if (pressed & BUTTON_DOWN)  menuRow = (menuRow + 1) % rows;
+    if (pressed & BUTTON_LEFT)  step = -1;
+    if (pressed & BUTTON_RIGHT) step = 1;
+    if (step)
+    {
+        if (menuRow == 0)      optCpu ^= 1;
+        else if (menuRow == 1) optLevel = (optLevel + 3 + step) % 3;
+        else                   optColor ^= 1;
+        showTitle();                        /* the board may need to flip */
+    }
+    else if (pressed & (BUTTON_UP | BUTTON_DOWN)) drawMenu();
+    if (pressed & (BUTTON_UP | BUTTON_DOWN | BUTTON_LEFT | BUTTON_RIGHT)) sfx_play(SFX_CURSOR);
+}
+
+static void askRestart(void)
+{
+    state = GS_CONFIRM;
+    pauseStart = vtimer;
+    setMsg("TO MENU?", "A:YES B:NO", PAL_BLACK, 0);
+    sfx_play(SFX_SELECT);
+}
+
 static void handleInput(u16 joy, u16 pressed)
 {
     const u16 dirs = BUTTON_UP | BUTTON_DOWN | BUTTON_LEFT | BUTTON_RIGHT;
@@ -426,12 +535,15 @@ static void handleInput(u16 joy, u16 pressed)
     switch (state)
     {
     case GS_TITLE:
+        handleMenu(pressed);
+        break;
+
     case GS_OVER:
-        if (pressed & BUTTON_START) newGame();
+        if (pressed & BUTTON_START) { showTitle(); sfx_play(SFX_SELECT); }
         break;
 
     case GS_CONFIRM:
-        if (pressed & (BUTTON_A | BUTTON_C | BUTTON_START)) newGame();
+        if (pressed & (BUTTON_A | BUTTON_C | BUTTON_START)) { showTitle(); sfx_play(SFX_SELECT); }
         else if (pressed & BUTTON_B)
         {
             turnStart += vtimer - pauseStart;    /* the timer was paused while asking */
@@ -448,14 +560,8 @@ static void handleInput(u16 joy, u16 pressed)
     case GS_PLAY:
     {
         bool step = FALSE;
-        if (pressed & BUTTON_START)
-        {
-            state = GS_CONFIRM;
-            pauseStart = vtimer;
-            setMsg("RESTART?", "A:YES B:NO", PAL_BLACK, 0);
-            sfx_play(SFX_SELECT);
-            return;
-        }
+        if (pressed & BUTTON_START) { askRestart(); return; }
+        if (cpuToMove()) return;
         /* cursor movement with auto-repeat */
         if (pressed & dirs) { step = TRUE; holdFrames = 0; }
         else if (joy & dirs)
@@ -467,10 +573,13 @@ static void handleInput(u16 joy, u16 pressed)
         if (step)
         {
             s16 oldF = curF, oldR = curR;
-            if ((joy & BUTTON_LEFT)  && curF > 0) curF--;
-            if ((joy & BUTTON_RIGHT) && curF < 7) curF++;
-            if ((joy & BUTTON_UP)    && curR < 7) curR++;
-            if ((joy & BUTTON_DOWN)  && curR > 0) curR--;
+            /* directions are screen directions, so they invert on a flipped board */
+            s16 dx = ((joy & BUTTON_RIGHT) ? 1 : 0) - ((joy & BUTTON_LEFT) ? 1 : 0);
+            s16 dy = ((joy & BUTTON_UP) ? 1 : 0) - ((joy & BUTTON_DOWN) ? 1 : 0);
+            if (flipped) { dx = -dx; dy = -dy; }
+            curF += dx; curR += dy;
+            if (curF < 0) curF = 0; else if (curF > 7) curF = 7;
+            if (curR < 0) curR = 0; else if (curR > 7) curR = 7;
             moveCursorSprite();
             if (curF != oldF || curR != oldR) sfx_play(SFX_CURSOR);   /* silent at the board edge */
         }
@@ -496,6 +605,59 @@ static void updateTimer(void)
     if (msgTimer && --msgTimer == 0) showBaseMsg();
 }
 
+/* ---------------------------------------------------------------- CPU opponent */
+/* called by the search every few positions: keeps sound, clock and pad alive while it thinks */
+static int thinkPoll(void)
+{
+    u32 now = vtimer;
+    if (now == thinkTick) return AI_CONTINUE;
+    thinkTick = now;
+
+    sfx_update();
+    updateTimer();
+    JOY_update();
+    u16 joy = JOY_readJoypad(JOY_1) | JOY_readJoypad(JOY_2);
+    u16 pressed = joy & ~prevJoy;
+    prevJoy = joy;
+    if (pressed & BUTTON_START) return AI_CANCEL;
+
+    u32 fps = IS_PAL_SYSTEM ? 50 : 60;
+    return (now - thinkStart) >= levels[optLevel].seconds * fps ? AI_STOP : AI_CONTINUE;
+}
+
+/* one frame of the normal loop's housekeeping, without input handling */
+static void idleFrame(void)
+{
+    updateTimer();
+    sfx_update();
+    SYS_doVBlankProcess();
+}
+
+static void cpuTurn(void)
+{
+    AiConfig cfg;
+    Move m;
+
+    setMsg("THINKING", NULL, PAL_BLACK, 0);
+    if (status == ST_CHECK) put("CHECK!", PANEL_TX, 18, PAL_BLACK);
+    thinkStart = thinkTick = vtimer;
+
+    cfg.max_depth = levels[optLevel].depth;
+    cfg.jitter = levels[optLevel].jitter;
+    cfg.node_limit = 0;
+    cfg.seed = vtimer * 2654435761u;        /* depends on how long the human has taken */
+    cfg.history = history;
+    cfg.nhistory = historyLen;
+    cfg.poll = thinkPoll;
+
+    if (!ai_search(&pos, &cfg, &m)) { askRestart(); return; }   /* START pressed while thinking */
+
+    /* don't answer instantly: let the human see their own move and hear it */
+    while (vtimer - thinkStart < 40) idleFrame();
+
+    executeMove(&m);
+}
+
 /* ---------------------------------------------------------------- init */
 static void loadGraphics(void)
 {
@@ -519,19 +681,8 @@ int main(bool hardReset)
     VDP_fillTileMapRect(BG_B, TILE_ATTR_FULL(PAL_BOARD, 0, 0, 0, tileBoard + GFXT_SQ9), PANEL_FILL_X, 0, 12, 26);
 
     VDP_resetSprites();
-    chess_init(&pos);
-    clearSelection();
-    lastFrom = lastTo = -1;
-    curF = 4; curR = 1;
-    status = ST_NORMAL;
-    state = GS_TITLE;
-    turnStart = vtimer;
-
-    drawBoard();
-    drawLabels();
-    updateSprites();
-    drawPanelStatic();
-    setMsg(NULL, NULL, PAL_WHITE, 0);
+    put("MEGA CHESS", PANEL_TX, 2, PAL_BLACK);
+    showTitle();
 
     while (TRUE)
     {
@@ -549,6 +700,9 @@ int main(bool hardReset)
             spritesDirty = FALSE;
         }
         SYS_doVBlankProcess();
+
+        /* search only after the frame above has put the human's move on screen */
+        if (state == GS_PLAY && cpuToMove()) cpuTurn();
     }
     return 0;
 }
